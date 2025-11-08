@@ -10,6 +10,7 @@
     ;; Read temperature sensor (ID 0)
     i32.const 0
     call $read_sensor
+    drop           ;; consume the return value
     
     ;; Log the result
     i32.const 0    ;; message pointer

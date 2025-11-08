@@ -56,9 +56,25 @@ impl WasmExecutor {
         };
 
         self.stack.extend(args);
-        self.execute_function(func_idx)?;
         
-        let func_type = &self.module.types[self.module.functions[func_idx as usize].type_idx as usize];
+        // Check if it's an import (syscall) or local function
+        if (func_idx as usize) < self.module.imports.len() {
+            self.handle_syscall(func_idx)?;
+        } else {
+            let local_func_idx = func_idx - self.module.imports.len() as u32;
+            self.execute_function(local_func_idx)?;
+        }
+        
+        // Get function type for result handling
+        let func_type = if (func_idx as usize) < self.module.imports.len() {
+            // For imports, we need to look up the type differently
+            // For now, assume no return values for syscalls
+            return Ok(Vec::new());
+        } else {
+            let local_func_idx = func_idx - self.module.imports.len() as u32;
+            &self.module.types[self.module.functions[local_func_idx as usize].type_idx as usize]
+        };
+        
         let mut results = Vec::new();
         for _ in 0..func_type.results.len() {
             results.push(self.stack.pop().unwrap_or(Value::I32(0)));
@@ -198,6 +214,9 @@ impl WasmExecutor {
                 0x0F => break, // return
                 0x00 => {}, // unreachable
                 0x01 => {}, // nop
+                0x1A => { // drop
+                    self.stack.pop().ok_or_else(|| anyhow::anyhow!("Stack underflow"))?;
+                }
                 
                 // Function calls
                 0x10 => { // call

@@ -76,18 +76,14 @@ impl Sandbox {
 
         match *syscall_name {
             "read_sensor" => {
-                // Pop sensor name (as string pointer and length)
-                let len = match stack.pop() {
-                    Some(Value::I32(l)) => l as usize,
-                    _ => bail!("Expected i32 length for sensor name"),
-                };
-                let ptr = match stack.pop() {
-                    Some(Value::I32(p)) => p,
-                    _ => bail!("Expected i32 pointer for sensor name"),
+                // Pop sensor ID
+                let sensor_id = match stack.pop() {
+                    Some(Value::I32(id)) => id,
+                    _ => bail!("Expected i32 sensor ID"),
                 };
                 
-                // For simplicity, map common sensor IDs
-                let sensor_name = match ptr {
+                // Map sensor IDs to names
+                let sensor_name = match sensor_id {
                     0 => "temperature",
                     1 => "humidity", 
                     2 => "pressure",
@@ -99,7 +95,8 @@ impl Sandbox {
             }
             
             "log" => {
-                // Pop message pointer and length
+                // Arguments are pushed as: ptr, len
+                // So we pop len first, then ptr
                 let len = match stack.pop() {
                     Some(Value::I32(l)) => l,
                     _ => bail!("Expected i32 length for log message"),

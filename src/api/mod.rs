@@ -99,6 +99,9 @@ impl ApiServer {
             .and(with_scheduler(scheduler.clone()))
             .and_then(handle_system_stats);
 
+        // Serve static files from web directory
+        let web_files = warp::fs::dir("web");
+        
         let routes = load_task
             .or(start_task)
             .or(pause_task)
@@ -107,9 +110,14 @@ impl ApiServer {
             .or(get_task)
             .or(list_tasks)
             .or(system_stats)
-            .with(warp::cors().allow_any_origin());
+            .or(web_files)
+            .with(warp::cors()
+                .allow_any_origin()
+                .allow_methods(vec!["GET", "POST", "DELETE"])
+                .allow_headers(vec!["Content-Type"]));
 
         println!("Starting API server on port {}", port);
+        println!("Web UI available at http://localhost:{}/", port);
         warp::serve(routes).run(([127, 0, 0, 1], port)).await;
     }
 }

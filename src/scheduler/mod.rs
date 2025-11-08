@@ -15,6 +15,17 @@ pub struct TaskInfo {
     #[serde(skip)]
     pub last_run: Option<Instant>,
     pub metrics: TaskMetrics,
+    pub execution_history: Vec<ExecutionRecord>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExecutionRecord {
+    pub timestamp: String,
+    pub duration_us: u64,
+    pub instructions: u64,
+    pub syscalls: u64,
+    pub success: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -68,6 +79,7 @@ impl Scheduler {
                 created_at: Instant::now(),
                 last_run: None,
                 metrics: TaskMetrics::default(),
+                execution_history: Vec::new(),
             },
             executor,
             time_slice_ms: self.time_slice_ms,
@@ -171,9 +183,25 @@ impl Scheduler {
             task.info.metrics.total_runtime_ms += elapsed.as_millis() as u64;
             task.info.metrics.runs += 1;
 
+            // Record execution
+            let record = ExecutionRecord {
+                timestamp: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                duration_us: elapsed.as_micros() as u64,
+                instructions: metrics.instructions_executed,
+                syscalls: metrics.syscall_count,
+                success: result.is_ok(),
+                error: result.as_ref().err().map(|e| e.to_string()),
+            };
+            task.info.execution_history.push(record);
+            
+            // Keep only last 50 executions
+            if task.info.execution_history.len() > 50 {
+                task.info.execution_history.remove(0);
+            }
+
             match result {
                 Ok(_) => {
-                    task.info.status = TaskStatus::Ready;
+                    task.info.status = TaskStatus::Completed;
                 }
                 Err(e) => {
                     task.info.status = TaskStatus::Failed(e.to_string());
